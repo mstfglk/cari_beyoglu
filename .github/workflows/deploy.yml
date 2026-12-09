@@ -1,0 +1,61 @@
+# muhasebe.beyogluotoyedekparca.com'a FTP ile yayın (DirectAdmin, 185.165.46.94)
+#
+# Gerekli GitHub Secrets (Repo → Settings → Secrets and variables → Actions):
+#   FTP_SERVER      : 185.165.46.94 (veya ftp.beyogluotoyedekparca.com)
+#   FTP_USERNAME    : DirectAdmin'de açılan FTP kullanıcısı
+#   FTP_PASSWORD    : FTP parolası
+#   FTP_SERVER_DIR  : sitenin klasörü, sonu / ile, ör. domains/muhasebe.beyogluotoyedekparca.com/public_html/
+#
+# Şimdilik sadece elle çalışır (Actions → Sunucuya Yayınla → Run workflow).
+# İlk yayın doğrulandıktan sonra aşağıdaki "push" satırları açılarak her push'ta otomatik yayın yapılabilir.
+
+name: Sunucuya Yayınla
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Deneme modu (dosya yüklemez, sadece ne yükleneceğini listeler)"
+        type: boolean
+        default: true
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: ftp-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: FTP ile değişen dosyaları yükle
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          protocol: ftps
+          security: loose
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          log-level: standard
+          # Sunucuya özel / çalışma zamanı dosyalarına ASLA dokunma
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            includes/config.local.php
+            config.php
+            backup_db.php
+            uploads/**
+            backups/**
+            logs/**
+            mail_logs/**
+            error.log
+            **/*.log
+            md/**
+            KURULUM.md
+            README.md
