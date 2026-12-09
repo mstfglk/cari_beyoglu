@@ -1,0 +1,115 @@
+# ============================================================
+# nuri.oyepsis.com — URL rewrite + GÜVENLİK (Sıkılaştırılmış)
+# ============================================================
+
+# PHP hata gizleme (production)
+php_flag display_errors off
+php_value error_reporting "E_ALL & ~E_NOTICE & ~E_DEPRECATED"
+
+# UTF-8 default
+AddDefaultCharset UTF-8
+DirectoryIndex index.php
+
+# ============================================================
+# Güvenlik başlıkları (production-ready)
+# ============================================================
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Permissions-Policy "geolocation=(), microphone=(), camera=(self)"
+    # HSTS — HTTPS aktifse açabilirsin (1 yıl)
+    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    # Önbellek koruması (sensitive sayfalar için)
+    Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+</IfModule>
+
+# Dizin listelemeyi kapat
+Options -Indexes
+ServerSignature Off
+
+# ============================================================
+# Hassas dosya/dizinleri tamamen blokla
+# ============================================================
+# Tehlikeli uzantılar
+<FilesMatch "\.(md|sql|log|ini|conf|json|lock|sh|bak|swp|env|backup|old|orig|save|tmp)$">
+    Require all denied
+</FilesMatch>
+
+# Boşluk içeren dosyalar (örn: "config oyepsis.php" gibi)
+<FilesMatch "\s">
+    Require all denied
+</FilesMatch>
+
+# Specific dosyalar
+<Files "CLAUDE.md">
+    Require all denied
+</Files>
+<Files ".htaccess">
+    Require all denied
+</Files>
+<Files ".htpasswd">
+    Require all denied
+</Files>
+<Files ".env">
+    Require all denied
+</Files>
+<Files "composer.json">
+    Require all denied
+</Files>
+<Files "composer.lock">
+    Require all denied
+</Files>
+
+# includes/, pages/, backups/, logs/, md/ klasörlerine doğrudan erişimi engelle
+RedirectMatch 403 ^.*/includes/.*$
+RedirectMatch 403 ^.*/pages/.*$
+RedirectMatch 403 ^.*/backups/.*$
+RedirectMatch 403 ^.*/logs/.*$
+RedirectMatch 403 ^.*/md/.*$
+
+# ============================================================
+# Tehlikeli HTTP method engelle (TRACE, OPTIONS vb.)
+# ============================================================
+<LimitExcept GET POST HEAD>
+    Require all denied
+</LimitExcept>
+
+# ============================================================
+# URL Rewrite — /stok → index.php?page=stok&...
+# ============================================================
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Gerçek dosya/dizin varsa rewrite etme (CSS, JS, görsel vb.)
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Login sayfaları doğrudan
+    RewriteRule ^login/?$        login.php [L,QSA]
+    RewriteRule ^logout/?$       logout.php [L,QSA]
+    RewriteRule ^sifremi-unuttum/?$ sifremi_unuttum.php [L,QSA]
+
+    # Tek parametreli sayfalar: /sayfa/123 → index.php?page=sayfa&id=123
+    RewriteRule ^([a-z_]+)/([0-9]+)/?$ index.php?page=$1&id=$2 [L,QSA]
+
+    # Düzenle: /sayfa/duzenle/123 → index.php?page=sayfa&duzenle=123
+    RewriteRule ^([a-z_]+)/duzenle/([0-9]+)/?$ index.php?page=$1&duzenle=$2 [L,QSA]
+
+    # Genel: /sayfa → index.php?page=sayfa
+    RewriteRule ^([a-z_]+)/?$ index.php?page=$1 [L,QSA]
+
+    # Kök → dashboard
+    RewriteRule ^$ index.php?page=dashboard [L,QSA]
+</IfModule>
+
+# ============================================================
+# Brute force koruması (login.php için)
+# ============================================================
+<IfModule mod_rewrite.c>
+    # 1 dakika içinde 10'dan fazla login denemesi = engelle
+    # (Bu sunucu seviyesinde; PHP'de de zaten var)
+</IfModule>

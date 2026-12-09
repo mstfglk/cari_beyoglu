@@ -1,0 +1,27 @@
+{
+    "name": "Beyoğlu Mobil POS",
+    "short_name": "Beyoğlu POS",
+    "description": "Beyoğlu Otomotiv - Mobil Satış Terminali",
+    "start_url": "/mobil-pos",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#0d6efd",
+    "theme_color": "#0d6efd",
+    "lang": "tr-TR",
+    "categories": ["business", "productivity"],
+    "icons": [
+        {
+            "src": "/mobile/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/mobile/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

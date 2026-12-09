@@ -1,0 +1,21 @@
+# Çalışma zamanı verileri / kişisel veri
+backups/
+logs/
+mail_logs/
+uploads/
+error.log
+*.log
+*.sql
+*.sql.gz
+
+# Arşiv ve sistem dosyaları
+*.zip
+.DS_Store
+.claude/
+
+# Yanlışlıkla oluşmuş klasör
+{includes,pages,assets/
+
+# Parola/anahtar içeren dosyalar (depoya girmez)
+/config.php
+/backup_db.php

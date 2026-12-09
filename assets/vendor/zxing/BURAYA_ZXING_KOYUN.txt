@@ -1,0 +1,13 @@
+ZXing-js Browser kütüphanesini bu klasöre "zxing.min.js" adıyla indirin:
+
+İNDİRME LINKLERI (birini seç):
+
+1) jsDelivr (önerilen):
+   https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/index.min.js
+
+2) unpkg:
+   https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js
+
+Dosyayı yerelinden indir → "zxing.min.js" adıyla bu klasöre koy.
+
+Alternatif: mobil_pos.php sayfasında script tag'ı CDN'e yönlendir.
