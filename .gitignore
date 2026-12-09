@@ -19,3 +19,4 @@ error.log
 # Parola/anahtar içeren dosyalar (depoya girmez)
 /config.php
 /backup_db.php
+/includes/config.local.php

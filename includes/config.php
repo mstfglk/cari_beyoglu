@@ -91,10 +91,16 @@ register_shutdown_function(function() {
     echo '</div></body></html>';
 });
 
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'cari_beyoglu');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+// Ortama özel ayarlar (veritabanı parolası vb.) includes/config.local.php'de durur.
+// Bu dosya git deposuna GİRMEZ; her sunucuda ayrı oluşturulur.
+// Örnek: includes/config.local.example.php
+if (is_file(__DIR__ . '/config.local.php')) {
+    require __DIR__ . '/config.local.php';
+}
+defined('DB_HOST') || define('DB_HOST', 'localhost');
+defined('DB_NAME') || define('DB_NAME', 'cari_beyoglu');
+defined('DB_USER') || define('DB_USER', 'root');
+defined('DB_PASS') || define('DB_PASS', '');
 
 // Site ayarları
 define('SITE_NAME', 'Cari & Stok Sistemi');
