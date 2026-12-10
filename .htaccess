@@ -34,7 +34,7 @@ ServerSignature Off
 # Hassas dosya/dizinleri tamamen blokla
 # ============================================================
 # Tehlikeli uzantılar
-<FilesMatch "\.(md|sql|log|ini|conf|json|lock|sh|bak|swp|env|backup|old|orig|save|tmp)$">
+<FilesMatch "\.(md|sql|gz|zip|rar|7z|tar|tgz|log|ini|conf|json|lock|sh|bak|swp|env|backup|old|orig|save|tmp)$">
     Require all denied
 </FilesMatch>
 
