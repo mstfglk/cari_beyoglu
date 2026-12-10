@@ -162,7 +162,9 @@ def main():
 
     # 4) Site kontrolü
     try:
-        kod = urllib.request.urlopen(SITE + '/login.php', timeout=20).status
+        # Cloudflare varsayılan Python User-Agent'ını bot sayıp 403 veriyor → tarayıcı UA kullan
+        istek = urllib.request.Request(SITE + '/login.php', headers={'User-Agent': 'Mozilla/5.0 (yayinla.py site kontrolu)'})
+        kod = urllib.request.urlopen(istek, timeout=20).status
     except Exception as e:
         kod = getattr(e, 'code', str(e))
     print(f'\n✅ {len(yuklenecek)} dosya yüklendi. Giriş sayfası: {kod}')
