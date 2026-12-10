@@ -172,7 +172,7 @@ function sessionFingerprint() {
         session_destroy();
         // Login sayfasına yönlendir
         if (!headers_sent()) {
-            header('Location: login.php?reason=security');
+            header('Location: ' . appUrl('login.php?reason=security'));
             exit;
         }
     }
@@ -210,7 +210,7 @@ function autoLogoutCheck($maxIdleSeconds = 604800) {
         session_unset();
         session_destroy();
         if (!headers_sent()) {
-            header('Location: login.php?reason=timeout');
+            header('Location: ' . appUrl('login.php?reason=timeout'));
             exit;
         }
     }

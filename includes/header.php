@@ -271,7 +271,7 @@ $menuGroups['hesap'] = [
         <?php endforeach; ?>
 
         <hr style="border-color: rgba(255,255,255,0.2); margin: 10px 15px;">
-        <a class="nav-link" href="logout.php">
+        <a class="nav-link" href="<?= appUrl('logout.php') ?>">
             <i class="fas fa-sign-out-alt"></i> Çıkış Yap
         </a>
     </nav>
@@ -408,7 +408,7 @@ document.querySelectorAll('.menu-toggle').forEach(function(t) {
                     <li><a class="dropdown-item" href="<?= url('kullanicilar') ?>"><i class="fas fa-users-cog me-2"></i>Kullanıcı Yönetimi</a></li>
                     <?php endif; ?>
                     <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item text-danger" href="logout.php"><i class="fas fa-sign-out-alt me-2"></i>Çıkış Yap</a></li>
+                    <li><a class="dropdown-item text-danger" href="<?= appUrl('logout.php') ?>"><i class="fas fa-sign-out-alt me-2"></i>Çıkış Yap</a></li>
                 </ul>
             </div>
         </div>

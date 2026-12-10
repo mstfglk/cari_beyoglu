@@ -121,7 +121,7 @@ $ayarlar = $db->query("SELECT `anahtar`,`deger` FROM `firma_ayarlar`")->fetchAll
             </p>
 
             <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Kaydet</button>
-            <a href="index.php" class="btn btn-secondary">İptal</a>
+            <a href="<?= appUrl('index.php') ?>" class="btn btn-secondary">İptal</a>
         </form>
     </div>
 </div>

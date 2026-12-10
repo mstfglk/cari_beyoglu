@@ -1167,7 +1167,7 @@ function isLoggedIn() {
 
 function requireLogin() {
     if (!isLoggedIn()) {
-        header('Location: login.php');
+        header('Location: ' . appUrl('login.php'));
         exit;
     }
 }
@@ -1197,6 +1197,24 @@ function formatMoney($amount) {
  *   url('fatura_goruntule', ['id' => 5])     → /fatura_goruntule/5
  *   url('stok', ['kategori' => 3, 'ara' => 'matkap']) → /stok?kategori=3&ara=matkap
  */
+/**
+ * Uygulamanın kök yolu ("" canlıda, "/cari_beyoglu" yerelde).
+ * Göreli adresler (login.php gibi) /kredi_karti_detay/8 gibi alt yollu sayfalarda bozulduğu için
+ * kökteki dosyalara her zaman bununla gidilir.
+ */
+function appBase(): string {
+    static $base = null;
+    if ($base !== null) return $base;
+    if (defined('APP_BASE_URL') && rtrim(APP_BASE_URL, '/') !== '') return $base = rtrim(APP_BASE_URL, '/');
+    $dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    return $base = rtrim($dir, '/.');
+}
+
+/** Kök klasördeki bir dosyanın mutlak yolu: appUrl('login.php') → /login.php veya /cari_beyoglu/login.php */
+function appUrl(string $dosya): string {
+    return appBase() . '/' . ltrim($dosya, '/');
+}
+
 function url($page, $params = []) {
     static $useRewrite = null;
     if ($useRewrite === null) {
