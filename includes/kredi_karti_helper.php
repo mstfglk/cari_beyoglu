@@ -557,3 +557,124 @@ function kkYaklasanOdemeler(PDO $db, int $ufukGun = 7): array {
     usort($out, fn($a, $b) => $a['gun_kaldi'] <=> $b['gun_kaldi']);
     return $out;
 }
+
+// ============================================================
+// ÖDEMELER — tek kaynak (kart detayı, Ödeme Yap ve Ödemeler sayfaları kullanır)
+// ============================================================
+
+const KK_ODEME_TIPLERI = [
+    'tam'    => 'Tam ödeme',
+    'asgari' => 'Asgari',
+    'kismi'  => 'Kısmi',
+    'manuel' => 'Diğer',
+];
+
+/**
+ * Ödeme ekranı için borç özeti ve hazır tutar önerileri.
+ * son_ekstre_kalan: kesilmiş tüm dönemlerden ödenmemiş borç (son ekstre devirleri içerir)
+ */
+function kkOdemeOneri(PDO $db, array $kart): array {
+    try { kkEkstreleriGuncelle($db, (int)$kart['id']); } catch (Throwable $e) {}
+    $ozet = kkKartOzet($db, $kart);
+    $st = $db->prepare("SELECT * FROM `kk_ekstreler` WHERE `kart_id`=? ORDER BY `kesim_tarihi` DESC LIMIT 1");
+    $st->execute([(int)$kart['id']]);
+    $son = $st->fetch() ?: null;
+    return [
+        'ozet'             => $ozet,
+        'son_ekstre'       => $son,
+        'son_ekstre_kalan' => $son ? max(0, round($son['toplam_borc'] - $son['odenen'], 2)) : 0.0,
+        'asgari_kalan'     => $son ? max(0, round($son['asgari_odeme'] - $son['odenen'], 2)) : 0.0,
+        'toplam_borc'      => max(0, $ozet['toplam_yukumluluk']),
+    ];
+}
+
+/**
+ * Ödeme ekle / güncelle. Transaction'ı ÇAĞIRAN açar.
+ * $v: tarih, tutar, ekstre_id, kasa_id, tip, aciklama
+ * Güncellemede eski kasa hareketi silinip yenisi yazılır (kasa bakiyesi tutarlı kalır).
+ * @return int ödeme id
+ */
+function kkOdemeKaydet(PDO $db, array $kart, array $v, ?int $odemeId = null): int {
+    $kartId = (int)$kart['id'];
+    $tarih  = (string)($v['tarih'] ?? '');
+    $tutar  = round((float)($v['tutar'] ?? 0), 2);
+    $ekstreId = (int)($v['ekstre_id'] ?? 0) ?: null;
+    $kasaId = (int)($v['kasa_id'] ?? 0) ?: null;
+    $tip    = array_key_exists($v['tip'] ?? '', KK_ODEME_TIPLERI) ? $v['tip'] : 'manuel';
+    $not    = mb_substr(trim((string)($v['aciklama'] ?? '')), 0, 255);
+
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $tarih, $tm) || !checkdate((int)$tm[2], (int)$tm[3], (int)$tm[1])) throw new Exception('Geçerli bir ödeme tarihi girin.');
+    if ($tutar <= 0) throw new Exception('Ödeme tutarı sıfırdan büyük olmalı.');
+    if ($ekstreId) {
+        $e = $db->prepare("SELECT COUNT(*) FROM `kk_ekstreler` WHERE `id`=? AND `kart_id`=?");
+        $e->execute([$ekstreId, $kartId]);
+        if (!$e->fetchColumn()) throw new Exception('Seçilen ekstre bu karta ait değil.');
+    }
+
+    $eski = null;
+    if ($odemeId) {
+        $o = $db->prepare("SELECT * FROM `kk_odemeler` WHERE `id`=? AND `kart_id`=?");
+        $o->execute([$odemeId, $kartId]);
+        $eski = $o->fetch();
+        if (!$eski) throw new Exception('Ödeme bulunamadı.');
+        if (!empty($eski['kasa_hareket_id'])) kkOdemeKasaHareketiSil($db, (int)$eski['kasa_hareket_id']);
+    }
+
+    $khId = null;
+    if ($kasaId) {
+        $kc = $db->prepare("SELECT COUNT(*) FROM `kasalar` WHERE `id`=? AND `is_active`=1");
+        $kc->execute([$kasaId]);
+        if (!$kc->fetchColumn()) throw new Exception('Seçilen kasa geçersiz veya pasif.');
+        $khId = kasaHareketYaz($db, [
+            'kasa_id'    => $kasaId,
+            'tarih'      => $tarih,
+            'tip'        => 'cikis',
+            'islem_tipi' => 'gider',
+            'tutar'      => $tutar,
+            'belge_no'   => $kart['kod'],
+            'aciklama'   => 'Kredi kartı ödemesi — ' . kkKartEtiket($kart) . ($not !== '' ? ' · ' . $not : ''),
+        ]);
+    }
+
+    if ($eski) {
+        $db->prepare("UPDATE `kk_odemeler` SET `ekstre_id`=?,`tarih`=?,`tutar`=?,`kasa_id`=?,`kasa_hareket_id`=?,`tip`=?,`aciklama`=? WHERE `id`=?")
+           ->execute([$ekstreId, $tarih, $tutar, $kasaId, $khId, $tip, $not, $odemeId]);
+        $id = $odemeId;
+    } else {
+        $db->prepare("INSERT INTO `kk_odemeler` (`kart_id`,`ekstre_id`,`tarih`,`tutar`,`kasa_id`,`kasa_hareket_id`,`tip`,`aciklama`,`created_by`) VALUES (?,?,?,?,?,?,?,?,?)")
+           ->execute([$kartId, $ekstreId, $tarih, $tutar, $kasaId, $khId, $tip, $not, $_SESSION['user_id'] ?? null]);
+        $id = (int)$db->lastInsertId();
+    }
+    kkEkstreleriGuncelle($db, $kartId);
+    return $id;
+}
+
+/** Ödemeyi ve bağlı kasa hareketini sil. Transaction'ı ÇAĞIRAN açar. @return int|null kart id */
+function kkOdemeSil(PDO $db, int $odemeId, ?int $kartId = null): ?int {
+    $sql = "SELECT * FROM `kk_odemeler` WHERE `id`=?" . ($kartId ? " AND `kart_id`=?" : "");
+    $o = $db->prepare($sql);
+    $o->execute($kartId ? [$odemeId, $kartId] : [$odemeId]);
+    $od = $o->fetch();
+    if (!$od) return null;
+    if (!empty($od['kasa_hareket_id'])) kkOdemeKasaHareketiSil($db, (int)$od['kasa_hareket_id']);
+    $db->prepare("DELETE FROM `kk_odemeler` WHERE `id`=?")->execute([$odemeId]);
+    kkEkstreleriGuncelle($db, (int)$od['kart_id']);
+    return (int)$od['kart_id'];
+}
+
+function kkOdemeKasaHareketiSil(PDO $db, int $khId): void {
+    $kh = $db->prepare("SELECT `kasa_id` FROM `kasa_hareketler` WHERE `id`=?");
+    $kh->execute([$khId]);
+    $kasa = $kh->fetchColumn();
+    $db->prepare("DELETE FROM `kasa_hareketler` WHERE `id`=?")->execute([$khId]);
+    if ($kasa && function_exists('updateKasaBakiye')) updateKasaBakiye((int)$kasa);
+}
+
+/** Bu kasa hareketi bir kredi kartı ödemesine bağlı mı? (kasa modülünde düzenleme/silme koruması) */
+function kkKasaHareketOdemesi(PDO $db, int $khId): ?array {
+    try {
+        $st = $db->prepare("SELECT o.*, k.banka_ad, k.kart_adi, k.son_dort FROM `kk_odemeler` o JOIN `kk_kartlar` k ON k.id=o.kart_id WHERE o.`kasa_hareket_id`=? LIMIT 1");
+        $st->execute([$khId]);
+        return $st->fetch() ?: null;
+    } catch (Throwable $e) { return null; }
+}

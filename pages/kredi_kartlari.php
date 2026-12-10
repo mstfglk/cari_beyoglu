@@ -294,7 +294,8 @@ foreach ($tumKartlar as $k) {
                     </div>
                     <div class="d-flex gap-1 mt-1 no-print">
                         <a href="<?= url('kredi_karti_detay', ['id' => $k['id']]) ?>" class="btn btn-sm btn-primary flex-grow-1"><i class="fas fa-eye"></i> Detay / Ekstre</a>
-                        <a href="<?= url('kk_harcama_ekle', ['kart' => $k['id']]) ?>" class="btn btn-sm btn-outline-success"><i class="fas fa-plus"></i></a>
+                        <a href="<?= url('kk_harcama_ekle', ['kart' => $k['id']]) ?>" class="btn btn-sm btn-outline-success" title="Harcama ekle"><i class="fas fa-plus"></i></a>
+                        <a href="<?= url('kk_odeme_ekle', ['kart' => $k['id']]) ?>" class="btn btn-sm btn-outline-primary" title="Ödeme yap"><i class="fas fa-money-bill-wave"></i> Öde</a>
                         <a href="<?= url('kredi_kartlari', ['duzenle' => $k['id']]) ?>" class="btn btn-sm btn-outline-warning"><i class="fas fa-edit"></i></a>
                         <button type="button" class="btn btn-sm btn-outline-secondary" onclick="kkDurum(<?= $k['id'] ?>)" title="<?= $k['is_active'] ? 'Pasife al' : 'Aktifleştir' ?>"><i class="fas fa-<?= $k['is_active'] ? 'eye-slash' : 'eye' ?>"></i></button>
                         <?php if (($k['ozet']['toplam_yukumluluk'] ?? 0) == 0): ?>

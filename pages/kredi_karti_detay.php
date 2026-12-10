@@ -56,65 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             redirectTo('kredi_karti_detay', ['id' => $kartId]);
 
-        } elseif ($action === 'odeme_ekle') {
-            $tarih  = clean($_POST['odeme_tarih'] ?? date('Y-m-d'));
-            $tutar  = safeFloat($_POST['odeme_tutar'] ?? 0);
-            $ekstreId = safeInt($_POST['ekstre_id'] ?? 0) ?: null;
-            $kasaId = safeInt($_POST['odeme_kasa_id'] ?? 0) ?: null;
-            $not    = clean(trim($_POST['odeme_aciklama'] ?? ''));
-            $otip   = in_array($_POST['odeme_tip'] ?? '', ['tam','asgari','kismi','manuel'], true) ? $_POST['odeme_tip'] : 'manuel';
-
-            if ($tutar <= 0) {
-                setFlash('danger', 'Ödeme tutarı sıfırdan büyük olmalı.');
-                redirectTo('kredi_karti_detay', ['id' => $kartId]);
-            }
-            try {
-                $db->beginTransaction();
-                $khId = null;
-                if ($kasaId) {
-                    $kc = $db->prepare("SELECT COUNT(*) FROM `kasalar` WHERE `id`=? AND `is_active`=1");
-                    $kc->execute([$kasaId]);
-                    if (!$kc->fetchColumn()) throw new Exception('Seçilen kasa geçersiz.');
-                    $khId = kasaHareketYaz($db, [
-                        'kasa_id'    => $kasaId,
-                        'tarih'      => $tarih,
-                        'tip'        => 'cikis',
-                        'islem_tipi' => 'gider',
-                        'tutar'      => $tutar,
-                        'belge_no'   => $kart['kod'],
-                        'aciklama'   => 'Kredi kartı ödemesi — ' . kkKartEtiket($kart) . ($not ? ' · ' . $not : ''),
-                    ]);
-                }
-                $db->prepare("INSERT INTO `kk_odemeler` (`kart_id`,`ekstre_id`,`tarih`,`tutar`,`kasa_id`,`kasa_hareket_id`,`tip`,`aciklama`,`created_by`) VALUES (?,?,?,?,?,?,?,?,?)")
-                   ->execute([$kartId, $ekstreId, $tarih, $tutar, $kasaId, $khId, $otip, $not, $_SESSION['user_id']]);
-                if (function_exists('kkEkstreleriGuncelle')) kkEkstreleriGuncelle($db, $kartId);
-                $db->commit();
-                logActivity('kk_odeme_ekle', "KK ödeme: $tutar ₺ (kart #$kartId)");
-                setFlash('success', '<i class="fas fa-check-circle"></i> Ödeme kaydedildi.');
-            } catch (Throwable $e) {
-                if ($db->inTransaction()) $db->rollBack();
-                setFlash('danger', 'Ödeme hatası: ' . htmlspecialchars($e->getMessage()));
-            }
-            redirectTo('kredi_karti_detay', ['id' => $kartId]);
-
         } elseif ($action === 'odeme_sil') {
             $oid = safeInt($_POST['odeme_id'] ?? 0);
             try {
                 $db->beginTransaction();
-                $o = $db->prepare("SELECT * FROM `kk_odemeler` WHERE `id`=? AND `kart_id`=?");
-                $o->execute([$oid, $kartId]);
-                $od = $o->fetch();
-                if ($od) {
-                    if (!empty($od['kasa_hareket_id'])) {
-                        $kh = $db->prepare("SELECT `kasa_id` FROM `kasa_hareketler` WHERE `id`=?");
-                        $kh->execute([$od['kasa_hareket_id']]);
-                        $khKasa = $kh->fetchColumn();
-                        $db->prepare("DELETE FROM `kasa_hareketler` WHERE `id`=?")->execute([$od['kasa_hareket_id']]);
-                        if ($khKasa && function_exists('updateKasaBakiye')) updateKasaBakiye((int)$khKasa);
-                    }
-                    $db->prepare("DELETE FROM `kk_odemeler` WHERE `id`=?")->execute([$oid]);
-                    if (function_exists('kkEkstreleriGuncelle')) kkEkstreleriGuncelle($db, $kartId);
-                }
+                kkOdemeSil($db, $oid, $kartId);
                 $db->commit();
                 logActivity('kk_odeme_sil', "KK ödeme #$oid silindi");
                 setFlash('success', '<i class="fas fa-check-circle"></i> Ödeme silindi.');
@@ -134,7 +80,6 @@ if (function_exists('kkEkstreleriGuncelle')) {
 
 $ozet = kkKartOzet($db, $kart);
 $projeksiyon = kkProjeksiyon($db, $kart, 12);
-$kasaListesi = $db->query("SELECT `id`,`kod`,`ad`,`tip` FROM `kasalar` WHERE `is_active`=1 AND `tip` IN ('banka','nakit') ORDER BY `tip`,`ad`")->fetchAll();
 
 // Ekstre dönemleri (kk_taksitler distinct + snapshot durumu)
 $donemler = $db->prepare("
@@ -206,7 +151,7 @@ $acikEkstreler = array_filter($donemler, fn($d) => in_array($d['durum'], ['acik'
     </div>
     <div class="no-print">
         <a href="<?= url('kk_harcama_ekle', ['kart' => $kartId]) ?>" class="btn btn-success btn-sm"><i class="fas fa-plus"></i> Harcama</a>
-        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#odemeModal"><i class="fas fa-money-bill-wave"></i> Ödeme</button>
+        <a href="<?= url('kk_odeme_ekle', ['kart' => $kartId]) ?>" class="btn btn-primary btn-sm"><i class="fas fa-money-bill-wave"></i> Ödeme Yap</a>
         <a href="<?= url('kredi_kartlari', ['duzenle' => $kartId]) ?>" class="btn btn-outline-warning btn-sm"><i class="fas fa-edit"></i></a>
         <a href="<?= url('kredi_kartlari') ?>" class="btn btn-outline-secondary btn-sm">← Kartlar</a>
     </div>
@@ -354,7 +299,7 @@ $acikEkstreler = array_filter($donemler, fn($d) => in_array($d['durum'], ['acik'
         </div>
 
         <div class="card mt-3">
-            <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-money-check-alt"></i> Ödemeler <span class="badge bg-secondary"><?= count($odemeler) ?></span></h6></div>
+            <div class="card-header bg-white py-2"><h6 class="mb-0 d-flex justify-content-between align-items-center"><span><i class="fas fa-money-check-alt"></i> Ödemeler <span class="badge bg-secondary"><?= count($odemeler) ?></span></span><a href="<?= url('kk_odeme_ekle', ['kart' => $kartId]) ?>" class="btn btn-sm btn-outline-primary no-print"><i class="fas fa-plus"></i> Ödeme Yap</a></h6></div>
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
                     <thead class="table-light"><tr><th>Tarih</th><th>Tip</th><th>Kasa</th><th>Not</th><th class="text-end">Tutar</th><th class="no-print"></th></tr></thead>
@@ -363,11 +308,11 @@ $acikEkstreler = array_filter($donemler, fn($d) => in_array($d['durum'], ['acik'
                     <?php foreach ($odemeler as $o): ?>
                         <tr>
                             <td><small><?= date('d.m.Y', strtotime($o['tarih'])) ?></small></td>
-                            <td><small><?= ucfirst($o['tip']) ?></small></td>
+                            <td><small><?= KK_ODEME_TIPLERI[$o['tip']] ?? htmlspecialchars($o['tip']) ?></small></td>
                             <td><small><?= $o['kasa_ad'] ? htmlspecialchars($o['kasa_ad']) : '<span class="text-muted">—</span>' ?></small></td>
                             <td><small><?= htmlspecialchars($o['aciklama'] ?? '') ?></small></td>
                             <td class="text-end text-success fw-bold"><?= formatMoney($o['tutar']) ?> ₺</td>
-                            <td class="no-print"><button type="button" class="btn btn-sm btn-outline-danger" onclick="kkOdemeSil(<?= $o['id'] ?>)"><i class="fas fa-trash"></i></button></td>
+                            <td class="no-print text-nowrap"><a href="<?= url('kk_odeme_ekle', ['duzenle' => $o['id']]) ?>" class="btn btn-sm btn-outline-warning" title="Düzenle"><i class="fas fa-edit"></i></a> <button type="button" class="btn btn-sm btn-outline-danger" title="Sil" onclick="kkOdemeSil(<?= $o['id'] ?>)"><i class="fas fa-trash"></i></button></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
@@ -375,48 +320,6 @@ $acikEkstreler = array_filter($donemler, fn($d) => in_array($d['durum'], ['acik'
             </div>
         </div>
     </div>
-</div>
-
-<!-- Ödeme modalı -->
-<div class="modal fade" id="odemeModal" tabindex="-1">
-  <div class="modal-dialog"><div class="modal-content">
-    <form method="POST">
-      <?= csrfField() ?>
-      <input type="hidden" name="action" value="odeme_ekle">
-      <div class="modal-header bg-primary text-white py-2"><h6 class="modal-title"><i class="fas fa-money-bill-wave"></i> Kredi Kartı Ödemesi</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <div class="row g-2">
-          <div class="col-6"><label class="form-label small">Tarih</label><input type="date" name="odeme_tarih" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required></div>
-          <div class="col-6"><label class="form-label small fw-bold">Tutar (₺)</label><input type="number" name="odeme_tutar" id="odemeTutar" class="form-control form-control-sm" step="0.01" min="0.01" required></div>
-          <div class="col-12"><label class="form-label small">Hangi ekstre için?</label>
-            <select name="ekstre_id" class="form-select form-select-sm">
-              <option value="">Belirtme (genel ödeme)</option>
-              <?php foreach ($donemler as $d): if ($d['ekstre_id'] === null) continue; ?>
-                <option value="<?= $d['ekstre_id'] ?>"><?= date('m.Y', strtotime($d['ekstre_donem'])) ?> — <?= formatMoney($d['toplam_borc'] ?: $d['donem_toplam']) ?> ₺ (ödenen <?= formatMoney($d['odenen']) ?>)</option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-6"><label class="form-label small">Ödeme Tipi</label>
-            <select name="odeme_tip" class="form-select form-select-sm">
-              <option value="manuel">Manuel</option><option value="tam">Tam ödeme</option><option value="asgari">Asgari</option><option value="kismi">Kısmi</option>
-            </select>
-          </div>
-          <div class="col-6"><label class="form-label small">Kaynak Kasa (banka)</label>
-            <select name="odeme_kasa_id" class="form-select form-select-sm">
-              <option value="">— Kasaya yansıtma —</option>
-              <?php foreach ($kasaListesi as $ka): ?><option value="<?= $ka['id'] ?>" <?= $kart['odeme_kasa_id'] == $ka['id'] ? 'selected' : '' ?>><?= htmlspecialchars($ka['ad']) ?></option><?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-12"><label class="form-label small">Not</label><input type="text" name="odeme_aciklama" class="form-control form-control-sm" maxlength="255"></div>
-        </div>
-        <div class="alert alert-light border mt-2 mb-0 small">
-          Güncel dönem borcu: <strong><?= formatMoney($ozet['guncel_borc']) ?> ₺</strong> ·
-          <a href="#" onclick="document.getElementById('odemeTutar').value='<?= number_format($ozet['guncel_borc'], 2, '.', '') ?>';return false;">tümünü öde</a>
-        </div>
-      </div>
-      <div class="modal-footer py-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Vazgeç</button><button type="submit" class="btn btn-primary btn-sm">Ödemeyi Kaydet</button></div>
-    </form>
-  </div></div>
 </div>
 
 <form method="POST" id="hSilForm" class="d-none"><?= csrfField() ?><input type="hidden" name="action" value="harcama_sil"><input type="hidden" name="harcama_id" id="hSilId"></form>

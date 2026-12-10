@@ -52,6 +52,17 @@ if ($h['islem_tipi'] === 'acilis') {
     return;
 }
 
+// Kredi kartı ödemesine bağlı hareket: kart ödemesi tarafından yönetilir
+if (function_exists('kkKasaHareketOdemesi') && ($kkOd = kkKasaHareketOdemesi($db, (int)$h['id']))) {
+    echo '<div class="alert alert-warning"><i class="fas fa-credit-card"></i> Bu kasa hareketi bir <strong>kredi kartı ödemesine</strong> bağlı ('
+        . htmlspecialchars($kkOd['banka_ad'] . ' ****' . $kkOd['son_dort']) . ', ' . formatMoney($kkOd['tutar']) . ' ₺).<br>'
+        . 'Kart borcu ile kasanın tutarlı kalması için ödemeyi <strong>Kredi Kartı Ödemeleri</strong> ekranından düzenleyin.</div>';
+    echo '<a href="' . url('kk_odeme_ekle', ['duzenle' => $kkOd['id'], 'donus' => 'liste']) . '" class="btn btn-warning"><i class="fas fa-edit"></i> Ödemeyi Düzenle</a> ';
+    echo '<a href="' . url('kk_odemeler', ['kart' => $kkOd['kart_id']]) . '" class="btn btn-outline-primary">Ödemeler</a> ';
+    echo '<a href="' . url('kasa_hareket_goruntule', ['id' => $h['id']]) . '" class="btn btn-secondary">Geri</a>';
+    return;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $yeni_tarih    = clean($_POST['tarih'] ?? $h['tarih']);
     $yeni_tutar    = safeFloat($_POST['tutar'] ?? 0);

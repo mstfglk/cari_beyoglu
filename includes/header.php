@@ -196,11 +196,13 @@ if (isAdmin()) {
     $menuGroups['kredi_karti'] = [
         'baslik' => 'Kredi Kartları',
         'icon'   => 'fa-credit-card',
-        'sayfalar' => ['kredi_kartlari','kredi_karti_detay','kk_harcama_ekle','kk_harcama_duzenle','kk_harcamalar','kk_ekstre_goruntule','kk_rapor'],
+        'sayfalar' => ['kredi_kartlari','kredi_karti_detay','kk_harcama_ekle','kk_harcama_duzenle','kk_harcamalar','kk_ekstre_goruntule','kk_rapor','kk_odeme_ekle','kk_odemeler'],
         'links' => [
             ['kredi_kartlari',  'fa-credit-card',    'Kartlar'],
             ['kk_harcama_ekle', 'fa-plus-circle',    'Harcama Ekle'],
             ['kk_harcamalar',   'fa-list',           'Harcamalar'],
+            ['kk_odeme_ekle',   'fa-money-bill-wave','Ödeme Yap'],
+            ['kk_odemeler',     'fa-money-check-alt','Ödemeler'],
             ['kk_rapor',        'fa-chart-pie',      'Kart Raporu'],
         ],
     ];

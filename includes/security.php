@@ -333,6 +333,9 @@ function injectGlobalJSGuard() {
                     e.stopPropagation();
                     return false;
                 }
+                // Gönderim başka bir dinleyici tarafından iptal edildiyse (ör. "Emin misiniz?" → İptal)
+                // formu KİLİTLEME; aksi halde kullanıcı 60 sn boyunca tekrar gönderemez.
+                if (e.defaultPrevented) return;
                 if (form.checkValidity && !form.checkValidity()) return true;
 
                 form.dataset.submitting = '1';
