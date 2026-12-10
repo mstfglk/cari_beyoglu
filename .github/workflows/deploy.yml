@@ -1,10 +1,12 @@
 # muhasebe.beyogluotoyedekparca.com'a FTP ile yayın (DirectAdmin, 185.165.46.94)
 #
 # Gerekli GitHub Secrets (Repo → Settings → Secrets and variables → Actions):
-#   FTP_SERVER      : 185.165.46.94 (veya ftp.beyogluotoyedekparca.com)
-#   FTP_USERNAME    : DirectAdmin'de açılan FTP kullanıcısı
-#   FTP_PASSWORD    : FTP parolası
-#   FTP_SERVER_DIR  : sitenin klasörü, sonu / ile, ör. domains/muhasebe.beyogluotoyedekparca.com/public_html/
+#   FTP_SERVER      : 185.165.46.94
+#   FTP_USERNAME    : muhasebe@beyogluotoyedekparca.com
+#   FTP_PASSWORD    : FTP parolası (sadece burada saklanır)
+#   FTP_SERVER_DIR  : public_html/   (FTP hesabı doğrudan /home/beyoglu/domains/muhasebe.beyogluotoyedekparca.com'da açılır)
+#
+# Sunucuda includes/config.local.php (canlı DB ayarları) durur; bu akış ona dokunmaz.
 #
 # Şimdilik sadece elle çalışır (Actions → Sunucuya Yayınla → Run workflow).
 # İlk yayın doğrulandıktan sonra aşağıdaki "push" satırları açılarak her push'ta otomatik yayın yapılabilir.
