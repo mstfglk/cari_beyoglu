@@ -10,6 +10,13 @@ $urunListesi = $db->query("SELECT `id`,`kod`,`ad`,`birim`,`satis_fiyat`,`alis_fi
 
 $gecerliTipler = ['satis','alis','iade_satis','iade_alis'];
 
+// Stoksuz manuel kalem girişi açık mı? (Yönetim > Firma Ayarları — tüm fatura tipleri)
+$manuelKalemAktif = faturaManuelKalemAktifMi();
+
+// Hızlı ürün ekleme modalı için kategoriler + sıradaki otomatik kod
+$kategoriListesi = $db->query("SELECT `id`,`ad` FROM `stok_kategoriler` ORDER BY `ad`")->fetchAll();
+$sonrakiStokKodu = yeniStokKodu($db);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // === ÇİFT KAYIT KORUMASI ===
     if (function_exists('checkIdempotency') && !checkIdempotency()) {
@@ -43,8 +50,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $birimler = $_mk['birim']; $birim_fiyatlar = $_mk['birim_fiyat'];
     $kdv_oranlari = $_mk['kdv_orani']; $indirim_oranlari = $_mk['indirim_orani'];
 
+    // Manuel kalem kapalıysa: stok kartı seçilmemiş (urun_id boş) dolu satır kabul edilmez
+    $manuelIhlal = false;
+    if (!$manuelKalemAktif) {
+        foreach ($urun_adlar as $i => $ad) {
+            if (trim((string)$ad) !== '' && empty($urun_ids[$i])) { $manuelIhlal = true; break; }
+        }
+    }
+
     if (!$cari_id || !$tarih || count($urun_adlar) == 0) {
         $hata = 'Cari, tarih ve en az bir kalem gereklidir!';
+    } elseif ($manuelIhlal) {
+        $hata = 'Stoksuz manuel kalem girişi devre dışı. Tüm kalemleri stok listesinden seçin; stokta yoksa "Hızlı Ürün Ekle" ile kart açın.';
     } else {
         // DUPLICATE KORUMASI — son 30 sn aynı cariye fatura kesilmiş mi?
         try {
@@ -284,9 +301,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                     </div>
                     <div class="mt-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="manuelKalemEkle()">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="hizliUrunAc()"><i class="fas fa-bolt"></i> Hızlı Ürün Ekle</button>
+                        <small class="text-muted ms-2">Stokta yoksa yeni kart oluştur ve faturaya ekle</small>
+                        <?php if ($manuelKalemAktif): ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm ms-2" onclick="manuelKalemEkle()">
                             <i class="fas fa-pen"></i> Manuel Kalem Ekle (Stokta olmayan)
                         </button>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -326,6 +347,98 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 </div>
 
+<!-- ============ HIZLI ÜRÜN EKLE MODALI ============ -->
+<div class="modal fade" id="hizliUrunModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title"><i class="fas fa-bolt"></i> Hızlı Ürün Ekle</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="hizliUrunHata" class="alert alert-danger d-none"></div>
+        <div class="row g-2">
+          <div class="col-md-8">
+            <label class="form-label small fw-bold mb-0">Ürün Adı *</label>
+            <input type="text" id="hu_ad" class="form-control" maxlength="200" placeholder="Örn: FREN BALATA ÖN TAKIM">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-0">Ürün Kodu</label>
+            <input type="text" id="hu_kod" class="form-control" maxlength="30" placeholder="<?= htmlspecialchars($sonrakiStokKodu) ?> (boş = otomatik)">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-0">Barkod</label>
+            <input type="text" id="hu_barkod" class="form-control" maxlength="50" placeholder="boş = otomatik EAN-13">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-0">Kategori</label>
+            <select id="hu_kategori" class="form-select">
+              <option value="">— Seçin —</option>
+              <?php foreach ($kategoriListesi as $kat): ?>
+                <option value="<?= (int)$kat['id'] ?>"><?= htmlspecialchars($kat['ad']) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-0">Birim</label>
+            <select id="hu_birim" class="form-select">
+              <?php foreach (['Adet','Kg','Lt','Mt','Paket','Kutu','Torba','Koli'] as $b): ?>
+                <option><?= $b ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-0">Raf Kodu</label>
+            <input type="text" id="hu_raf" class="form-control" maxlength="50" placeholder="A1-R3">
+          </div>
+
+          <div class="col-12"><hr class="my-2"></div>
+
+          <div class="col-md-3">
+            <label class="form-label small fw-bold text-warning mb-0">Alış Fiyatı * <small class="text-muted">(KDV hariç)</small></label>
+            <input type="number" id="hu_alis" class="form-control" step="0.01" min="0" value="0">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-0">Kâr oranı % <small>(maliyet üzeri)</small></label>
+            <input type="number" id="hu_marj" class="form-control" step="0.1" min="0" placeholder="örn: 40">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-bold mb-0">Satış Fiyatı * <small class="text-muted">(KDV hariç)</small></label>
+            <input type="number" id="hu_satis" class="form-control" step="0.01" min="0" value="0">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-0">KDV %</label>
+            <select id="hu_kdv" class="form-select">
+              <?php foreach ([0,1,10,20] as $kk): ?><option value="<?= $kk ?>">%<?= $kk ?></option><?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-12">
+            <small id="hu_marjBilgi" class="text-muted"></small>
+          </div>
+
+          <div class="col-12"><hr class="my-2"></div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-0">Eldeki Miktar (açılış stoğu)</label>
+            <input type="number" id="hu_miktar" class="form-control" step="0.001" min="0" value="0">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-0">Minimum Miktar</label>
+            <input type="number" id="hu_min" class="form-control" step="0.001" min="0" value="0">
+          </div>
+          <div class="col-12">
+            <small class="text-muted" id="hu_bilgi"></small>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button>
+        <button type="button" class="btn btn-primary" id="hu_kaydet"><i class="fas fa-plus"></i> Oluştur ve Faturaya Ekle</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.0/dist/jquery.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
@@ -338,7 +451,18 @@ $(document).ready(function() {
         placeholder: '🔍 Ürün ara... (birden fazla kelime, sırasız — örn: \'r9 balata\' veya \'balata ön\')',
         allowClear: true,
         language: {
-            noResults: function() { return "Ürün bulunamadı"; },
+            // Bulunamadı → aranan metinle "Hızlı Ürün Ekle" kısayolu
+            // (select2 açılır listesi mousedown olayını belgeye iletmez → olay doğrudan butona bağlanır)
+            noResults: function() {
+                var $m = $('<span>Ürün bulunamadı. <button type="button" class="btn btn-sm btn-primary ms-2 hu-bulunamadi-btn"><i class="fas fa-bolt"></i> Hızlı Ürün Ekle</button></span>');
+                $m.find('button').on('mousedown', function(e) {
+                    e.preventDefault(); e.stopPropagation();
+                    var terim = ($('.select2-container--open .select2-search__field').val() || '').trim();
+                    $('#urunArama').select2('close');
+                    hizliUrunAc(terim);
+                });
+                return $m;
+            },
             searching: function() { return "Aranıyor..."; }
         },
         templateResult: formatUrun,
@@ -445,9 +569,153 @@ function stokUrunEkle() {
     $('#urunArama').select2('open');
 }
 
+var MANUEL_KALEM_AKTIF = <?= $manuelKalemAktif ? 'true' : 'false' ?>;
 function manuelKalemEkle() {
+    if (!MANUEL_KALEM_AKTIF) { alert('Stoksuz manuel kalem girişi kapalı. Ürünü stoktan seçin veya "Hızlı Ürün Ekle" kullanın.'); return; }
     kalemEkle({ id:'', kod:'', ad:'', birim:'Adet', fiyat:0, kdv:0, stok:'-', miktar:1 });
 }
+
+// ============================================================
+// HIZLI ÜRÜN EKLEME (ortak API: api_urun_hizli_ekle → urunOlustur)
+// ============================================================
+var HU = {
+    url: '<?= url('api_urun_hizli_ekle') ?>',
+    modal: null
+};
+
+// Alış faturası ve satış iadesi stoğu ZATEN artırır → açılış stoğu girilirse çift sayılır.
+function huStokGirisliTip() {
+    var tip = document.getElementById('faturaTipi').value;
+    return tip === 'alis' || tip === 'iade_satis';
+}
+
+function hizliUrunAc(adOn) {
+    document.getElementById('hizliUrunHata').classList.add('d-none');
+    ['hu_ad','hu_kod','hu_barkod','hu_raf','hu_marj'].forEach(function(id){ document.getElementById(id).value = ''; });
+    document.getElementById('hu_kategori').value = '';
+    document.getElementById('hu_birim').value = 'Adet';
+    document.getElementById('hu_kdv').value = '20';
+    document.getElementById('hu_alis').value = '0';
+    document.getElementById('hu_satis').value = '0';
+    document.getElementById('hu_miktar').value = '0';
+    document.getElementById('hu_min').value = '0';
+    document.getElementById('hu_marjBilgi').textContent = '';
+    if (adOn) document.getElementById('hu_ad').value = adOn.toLocaleUpperCase('tr-TR');
+
+    var miktarEl = document.getElementById('hu_miktar');
+    var bilgi = document.getElementById('hu_bilgi');
+    if (huStokGirisliTip()) {
+        miktarEl.disabled = true;
+        bilgi.innerHTML = '<i class="fas fa-info-circle"></i> Ürün kartı <strong>0 stokla</strong> açılır ve faturaya 1 adet eklenir; miktarı faturada düzeltin. ' +
+            'Stok, fatura kaydedilince fatura miktarı kadar artar (açılış stoğu girilmez, çift sayılmasın diye).';
+    } else {
+        miktarEl.disabled = false;
+        bilgi.innerHTML = '<i class="fas fa-info-circle"></i> Ürün stok kartı olarak kaydedilir ve faturaya 1 adet eklenir. ' +
+            'Eldeki miktar 0 bırakılırsa fatura kaydında stok eksiye düşer (sonra alış faturasıyla düzeltirsiniz).';
+    }
+
+    if (!HU.modal) HU.modal = new bootstrap.Modal(document.getElementById('hizliUrunModal'));
+    HU.modal.show();
+    setTimeout(function(){ document.getElementById(adOn ? 'hu_alis' : 'hu_ad').focus(); }, 300);
+}
+
+function huMarjHesap(kaynak) {
+    var alis  = parseFloat(document.getElementById('hu_alis').value) || 0;
+    var marj  = parseFloat(document.getElementById('hu_marj').value);
+    var satis = parseFloat(document.getElementById('hu_satis').value) || 0;
+
+    if (kaynak === 'satis') {
+        if (alis > 0) {
+            marj = (satis - alis) / alis * 100;
+            document.getElementById('hu_marj').value = marj.toFixed(1);
+        }
+    } else {
+        if (!isNaN(marj) && alis > 0) {
+            satis = alis * (1 + marj / 100);
+            document.getElementById('hu_satis').value = satis.toFixed(2);
+        }
+    }
+    var birimKar = satis - alis;
+    var gercekMarj = satis > 0 ? (birimKar / satis * 100) : 0;
+    document.getElementById('hu_marjBilgi').textContent =
+        'Birim kâr: ' + birimKar.toLocaleString('tr-TR',{minimumFractionDigits:2}) + ' ₺  ·  ' +
+        'Satıştan marj: %' + gercekMarj.toFixed(1);
+}
+
+function huKaydet() {
+    var ad = document.getElementById('hu_ad').value.trim();
+    var $hata = document.getElementById('hizliUrunHata');
+    $hata.classList.add('d-none');
+    if (!ad) { $hata.textContent = 'Ürün adı zorunludur.'; $hata.classList.remove('d-none'); return; }
+
+    var alis  = parseFloat(document.getElementById('hu_alis').value) || 0;
+    var satis = parseFloat(document.getElementById('hu_satis').value) || 0;
+    if (alis <= 0) { $hata.textContent = 'Maliyet (alış fiyatı) girilmesi zorunludur, 0 olamaz.'; $hata.classList.remove('d-none'); return; }
+    if (satis <= 0) { $hata.textContent = 'Satış fiyatı 0 olamaz.'; $hata.classList.remove('d-none'); return; }
+    if (satis < alis && !confirm('Satış fiyatı alış fiyatından düşük — zararına satış. Devam edilsin mi?')) return;
+
+    var btn = document.getElementById('hu_kaydet');
+    if (btn.disabled) return;
+    btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Kaydediliyor...';
+
+    var tokenEl = document.querySelector('#faturaForm input[name="csrf_token"]');
+    var payload = {
+        csrf_token: tokenEl ? tokenEl.value : '',
+        ad: ad,
+        kod: document.getElementById('hu_kod').value.trim(),
+        barkod: document.getElementById('hu_barkod').value.trim(),
+        raf_kodu: document.getElementById('hu_raf').value.trim(),
+        kategori_id: document.getElementById('hu_kategori').value || null,
+        birim: document.getElementById('hu_birim').value,
+        alis_fiyat: alis,
+        satis_fiyat: satis,
+        kdv_orani: parseFloat(document.getElementById('hu_kdv').value) || 0,
+        miktar: huStokGirisliTip() ? 0 : (parseFloat(document.getElementById('hu_miktar').value) || 0),
+        min_miktar: parseFloat(document.getElementById('hu_min').value) || 0
+    };
+
+    fetch(HU.url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-plus"></i> Oluştur ve Faturaya Ekle';
+        if (!data.ok) { $hata.textContent = data.hata || 'Bilinmeyen hata'; $hata.classList.remove('d-none'); return; }
+        var u = data.urun;
+
+        // Ürünü arama listesine ekle (sonraki aramalar + fatura tipi değişiminde fiyat güncelleme için)
+        var opt = new Option(u.kod + ' - ' + u.ad + ' | Stok: ' + u.miktar + ' ' + u.birim, u.id, false, false);
+        opt.dataset.kod = u.kod; opt.dataset.ad = u.ad; opt.dataset.birim = u.birim;
+        opt.dataset.satis = u.satis_fiyat; opt.dataset.alis = u.alis_fiyat; opt.dataset.kdv = u.kdv_orani;
+        opt.dataset.raf = payload.raf_kodu; opt.dataset.aciklama = ''; opt.dataset.barkod = u.barkod || ''; opt.dataset.stok = u.miktar;
+        document.getElementById('urunArama').appendChild(opt);
+
+        var tip = document.getElementById('faturaTipi').value;
+        var fiyat = (tip === 'alis' || tip === 'iade_alis') ? u.alis_fiyat : u.satis_fiyat;
+        kalemEkle({
+            id: u.id, kod: u.kod, ad: u.ad, birim: u.birim,
+            fiyat: fiyat, kdv: u.kdv_orani, stok: u.miktar, miktar: 1
+        });
+        HU.modal.hide();
+    })
+    .catch(function(e){
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-plus"></i> Oluştur ve Faturaya Ekle';
+        $hata.textContent = 'Sunucu hatası: ' + e.message; $hata.classList.remove('d-none');
+    });
+}
+
+$(document).ready(function(){
+    ['hu_alis','hu_marj'].forEach(function(id){
+        document.getElementById(id).addEventListener('input', function(){ huMarjHesap('marj'); });
+    });
+    document.getElementById('hu_satis').addEventListener('input', function(){ huMarjHesap('satis'); });
+    document.getElementById('hu_kaydet').addEventListener('click', huKaydet);
+    ['hu_ad','hu_kod','hu_barkod','hu_raf'].forEach(function(id){
+        document.getElementById(id).addEventListener('input', urunAdUppercase);
+    });
+});
 
 function kalemEkle(urun) {
     kalemIndex++;

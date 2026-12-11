@@ -1121,6 +1121,7 @@ function initDB($pdo) {
             'sevk_default_format' => 'a4', // a4 veya 80mm
             'satis_fis_default_format' => 'a4', // satış fişi görüntüle varsayılan format (a4 / 80mm)
             'manuel_kalem_aktif' => '1', // satış fişinde stoksuz manuel kalem girişi (1=açık, 0=kapalı)
+            'fatura_manuel_kalem_aktif' => '1', // fatura oluştur/düzenle ekranında stoksuz manuel kalem (1=açık, 0=kapalı)
         ];
         $st = $pdo->prepare("INSERT INTO `firma_ayarlar` (`anahtar`,`deger`) VALUES (?,?)");
         foreach ($defaults as $k=>$v) $st->execute([$k, $v]);
@@ -1311,6 +1312,16 @@ function setFirmaAyar($anahtar, $deger) {
  */
 function manuelKalemAktifMi() {
     $v = getFirmaAyar('manuel_kalem_aktif');
+    return $v !== '0';
+}
+
+/**
+ * Fatura oluştur/düzenle ekranında "Manuel Kalem (Stokta olmayan)" girişi açık mı?
+ * Tüm fatura tiplerinde (satış, alış, iadeler) geçerlidir. Satış fişi ayarından bağımsızdır.
+ * Ayar hiç kaydedilmemişse varsayılan: AÇIK.
+ */
+function faturaManuelKalemAktifMi() {
+    $v = getFirmaAyar('fatura_manuel_kalem_aktif');
     return $v !== '0';
 }
 

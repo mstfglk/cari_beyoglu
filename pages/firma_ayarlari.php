@@ -15,6 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         // Satış fişi: stoksuz manuel kalem girişi (checkbox — işaretsizse POST'ta gelmez)
         setFirmaAyar('manuel_kalem_aktif', !empty($_POST['manuel_kalem_aktif']) ? '1' : '0');
+        // Fatura: stoksuz manuel kalem girişi (tüm fatura tipleri)
+        setFirmaAyar('fatura_manuel_kalem_aktif', !empty($_POST['fatura_manuel_kalem_aktif']) ? '1' : '0');
         // Cache resetle (statik değişken)
         // getFirmaAyar() yeniden okunması için yeni request gerekir; mevcut sayfada yenile
         logActivity('firma_ayar_guncelle', 'Firma ayarları güncellendi');
@@ -118,6 +120,21 @@ $ayarlar = $db->query("SELECT `anahtar`,`deger` FROM `firma_ayarlar`")->fetchAll
                 Kapatıldığında, satış fişi oluşturma ve düzenleme ekranlarındaki
                 <strong>"Manuel Kalem (Stoksuz)"</strong> butonu gizlenir ve tüm kalemlerin
                 stok listesinden seçilmesi zorunlu olur. Stoklu satışa geçtiyseniz bu ayarı kapatın.
+            </p>
+
+            <h6>Fatura Ayarları</h6>
+            <?php $faturaManuelAktif = (($ayarlar['fatura_manuel_kalem_aktif'] ?? '1') !== '0'); ?>
+            <div class="form-check form-switch mb-2">
+                <input type="checkbox" class="form-check-input" role="switch" id="fatura_manuel_kalem_aktif" name="fatura_manuel_kalem_aktif" value="1" <?= $faturaManuelAktif ? 'checked' : '' ?>>
+                <label class="form-check-label" for="fatura_manuel_kalem_aktif">
+                    Faturada stoksuz "Manuel Kalem" girişine izin ver
+                </label>
+            </div>
+            <p class="text-muted small mb-3">
+                <i class="fas fa-info-circle"></i>
+                Kapatıldığında, fatura oluşturma ve düzenleme ekranlarındaki <strong>"Manuel Kalem"</strong>
+                butonu gizlenir; satış, alış ve iade faturalarının tümünde kalemler stok listesinden seçilir
+                (stokta yoksa <strong>"Hızlı Ürün Ekle"</strong> ile kart açılır). Eski faturalardaki manuel kalemler korunur.
             </p>
 
             <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Kaydet</button>

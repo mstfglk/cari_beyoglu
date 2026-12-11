@@ -263,7 +263,11 @@ $kalemler = $kalemler->fetchAll();
                         </div>
                     </div>
                     <div class="mt-2">
+                        <?php if (faturaManuelKalemAktifMi()): ?>
                         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="manuelKalemEkle()"><i class="fas fa-pen"></i> Manuel Kalem</button>
+                        <?php else: ?>
+                        <small class="text-muted"><i class="fas fa-lock"></i> Stoksuz manuel kalem girişi kapalı (Yönetim &gt; Firma Ayarları). Mevcut manuel kalemler korunur.</small>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
